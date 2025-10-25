@@ -25,14 +25,14 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { message, agent_id, user_id, session_id } = body
+    const { prompt, agent_id, user_id, session_id } = body
 
     // Validate required fields
-    if (!message || !agent_id) {
+    if (!prompt || !agent_id) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Missing required fields: message and agent_id are required',
+          error: 'Missing required fields: prompt and agent_id are required',
         },
         { status: 400 }
       )
@@ -49,15 +49,32 @@ export async function POST(request: NextRequest) {
         user_id: user_id || `user-${Date.now()}`,
         agent_id,
         session_id: session_id || `session-${Date.now()}`,
-        message,
+        message: prompt,
       }),
     })
 
     if (response.ok) {
       const data = await response.json()
+      const agentResponse = data.response || ''
+
+      let parsedPoem = null
+      try {
+        // Handle both raw JSON and markdown-wrapped JSON
+        let jsonText = agentResponse
+        if (jsonText.includes('```json')) {
+          jsonText = jsonText.split('```json')[1].split('```')[0].trim()
+        } else if (jsonText.includes('```')) {
+          jsonText = jsonText.split('```')[1].split('```')[0].trim()
+        }
+        parsedPoem = JSON.parse(jsonText)
+      } catch (e) {
+        console.error('Failed to parse poem response:', e)
+        parsedPoem = { error: 'Failed to parse response', raw: agentResponse }
+      }
+
       return NextResponse.json({
         success: true,
-        response: data.response,
+        response: parsedPoem,
         agent_id,
         user_id,
         session_id,
